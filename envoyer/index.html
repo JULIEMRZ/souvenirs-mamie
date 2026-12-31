@@ -25,7 +25,7 @@
 </div>
 <div class="card hidden" id="adminEdit">
 <div class="row" style="justify-content:space-between"><h2>✏️ Corriger l’expéditeur d’un souvenir</h2><button class="btn secondary" type="button" id="refreshAdminMedia">↻ Actualiser</button></div>
-<p class="muted">Réservé à Julie. Repère la bonne photo grâce à sa miniature, puis choisis le nouveau prénom. La photo, les réactions et la date restent inchangées.</p>
+<p class="muted">Réservé à Julie. Repère la bonne photo grâce à sa miniature, puis choisis le nouveau prénom. Tu peux aussi supprimer définitivement une photo ou vidéo. La suppression efface également les réactions associées.</p>
 <div id="adminMediaList" class="grid" aria-live="polite"></div>
 <p id="adminMediaNotice" class="notice hidden" role="status"></p>
 </div>
@@ -112,7 +112,35 @@ async function loadAdminMedia(){
    notice("adminMediaNotice","Prénom corrigé : "+next+". La photo n'a pas été modifiée.","success");
    loadGallery();
   };
-  metadata.appendChild(chooser);metadata.appendChild(button);card.appendChild(metadata);area.appendChild(card);
+  metadata.appendChild(chooser);metadata.appendChild(button);
+  var deleteButton=document.createElement("button");
+  deleteButton.type="button";deleteButton.className="btn secondary";
+  deleteButton.textContent="🗑️ Supprimer ce souvenir";
+  deleteButton.style.cssText="width:100%;font-size:13px;padding:10px;margin-top:8px;background:#ffe7e3;color:#8d3326";
+  deleteButton.onclick=async function(){
+   var details=(item.type_media==="video"?"cette vidéo":"cette photo")+" attribuée à "+item.prenom;
+   if(!window.confirm("Supprimer définitivement "+details+" ?\\n\\nLe souvenir disparaîtra du cadre, de la galerie et ses réactions seront supprimées. Cette action est irréversible."))return;
+   var sessionNow=(await db.auth.getSession()).data.session;
+   if(!sessionNow||sessionNow.user.id!==ADMIN_IMPORT_ID){
+    notice("adminMediaNotice","Session administratrice expirée.","error");return;
+   }
+   deleteButton.disabled=true;button.disabled=true;deleteButton.textContent="Suppression…";
+   // Delete the album record first. Cascading FKs remove existing reactions and favorites.
+   // If Storage fails, the orphaned private file can safely be cleaned up later.
+   var removed=await db.from("souvenirs").delete().eq("id",item.id).select("id");
+   if(removed.error||!removed.data||removed.data.length!==1){
+    notice("adminMediaNotice","Suppression impossible. Aucun fichier n'a été effacé.","error");
+    deleteButton.disabled=false;button.disabled=false;deleteButton.textContent="🗑️ Supprimer ce souvenir";return;
+   }
+   var storageResult=await db.storage.from("souvenirs-famille").remove([item.fichier_path]);
+   card.remove();loadGallery();
+   if(storageResult.error){
+    notice("adminMediaNotice","Souvenir retiré de la galerie, mais le nettoyage du fichier privé a échoué. Contacte l'administratrice technique : "+storageResult.error.message,"error");
+   }else{
+    notice("adminMediaNotice","Souvenir supprimé de l'album et du stockage privé.","success");
+   }
+  };
+  metadata.appendChild(deleteButton);card.appendChild(metadata);area.appendChild(card);
   var signed=await db.storage.from("souvenirs-famille").createSignedUrl(item.fichier_path,900);
   if(signed.error){preview.textContent="Aperçu indisponible";return}
   preview.textContent="";
