@@ -77,7 +77,7 @@
 </style></head><body>
 <div id="login"><h1>Les souvenirs de Mamie ❤️</h1><p>Première connexion au cadre</p><input id="email" type="email" placeholder="Adresse e-mail"><input id="password" type="password" placeholder="Mot de passe"><button id="connect">Afficher les souvenirs</button><p id="error"></p><p>La connexion sera conservée sur cet iPad.</p></div>
 <div id="stage" class="navHidden"><img id="photo" alt="Souvenir familial"><div id="todayWidget"><div class="todaySection todaySectionTop"><div id="todayTime">--:--</div><div id="todayDate"></div></div><div class="todaySection todaySectionWeather"><div id="todayCity">Nice</div><div id="todayWeather">Chargement de la météo…</div></div><div class="todaySection todaySectionGuyane"><div id="guyaneLabel">Heure Guyane</div><div id="guyaneTime">--:--</div></div></div><div id="empty">Chargement des souvenirs…</div><div id="info"></div><div id="reactHint">Touchez la photo pour l’agrandir ❤️</div><div id="reactPanel"></div><div id="badge" role="dialog" aria-label="Nouveau souvenir"><div id="noticeCard"><div class="heart">❤️</div><div id="noticeText">Vous avez reçu une nouvelle photo !</div><button type="button" id="noticeSee">Voir</button><button type="button" id="noticeLater">Plus tard</button></div></div><button id="previous" type="button" aria-label="Photo précédente">‹</button><button id="next" type="button" aria-label="Photo suivante">›</button><div id="tools"><button id="openHome" type="button">⌂ Accueil</button><button id="openGallery">☷ Galerie</button><button id="sleep" type="button" aria-label="Mettre en veille" title="Mettre en veille">☾</button></div><div id="status"></div></div>
-<div id="home"><div id="homeContent"><h1>Les souvenirs de Mamie ❤️</h1><div id="homeButtons"><button type="button" id="homeGallery">🖼 Galerie</button><button type="button" id="homeSlideshow">▶ Diaporama</button></div><p>Le diaporama démarre automatiquement après 3 minutes.</p><button type="button" id="testChime" style="margin-top:14px;border:0;border-radius:12px;padding:12px 18px;background:#e8d8ce;color:#5b4038;font-size:18px">🔔 Activer et tester le carillon</button><p id="chimeHint" style="font-size:14px;margin-top:10px">À activer une fois après avoir ouvert le cadre.</p></div></div>
+<div id="home"><div id="homeContent"><h1>Les souvenirs de Mamie ❤️</h1><div id="homeButtons"><button type="button" id="homeGallery">🖼 Galerie</button><button type="button" id="homeSlideshow">▶ Diaporama</button></div><p>Le diaporama démarre automatiquement après 3 minutes.</p></div></div>
 <div id="gallery"><button class="back" id="closeGallery">← Accueil</button><h1>Nos souvenirs ❤️</h1><div id="galleryControls"><input type="hidden" id="gallerySort" value="newest"><div id="sortButtons" role="group" aria-label="Trier les souvenirs"><button type="button" data-sort="newest">Plus récentes</button><button type="button" data-sort="oldest">Plus anciennes</button><button type="button" data-sort="sender">Prénom A–Z</button><button type="button" data-sort="folders">Par personne</button></div><button type="button" id="favoriteFilter">☆ Mes favoris</button></div><div id="grid"></div><button type="button" id="moreGallery">Voir plus de souvenirs</button></div>
 <div id="viewer"><button class="back" id="closeViewer">← Galerie</button><button type="button" id="viewerFavorite">☆ Favori</button><div id="viewerContent"></div><div id="viewerReactions"></div><div id="viewerCaption" class="caption"></div></div>
 <div id="dark"><span>Toucher pour rallumer</span></div>
@@ -363,14 +363,6 @@ function playNewMemoryChime(){
  if(!chimeEnabled)return;
  try{var audio=getChimeAudio();audio.pause();audio.currentTime=0;audio.muted=false;audio.play()}catch(e){}
 }
-function testChime(){
- try{
-  var audio=getChimeAudio();audio.muted=false;audio.pause();audio.currentTime=0;
-  var attempt=audio.play();chimeEnabled=true;
-  text("chimeHint","Si tu entends les deux notes, le carillon est activé 🔔");
-  if(attempt&&attempt.catch)attempt.catch(function(){text("chimeHint","Son bloqué : vérifie le volume de l’iPad, puis réessaie.")})
- }catch(e){text("chimeHint","Son non disponible sur cet iPad.")}
-}
 function touch(){lastActivity=new Date().getTime()}
 function hideSlideshowControls(){if(navTimer){clearTimeout(navTimer);navTimer=null}el("stage").classList.add("navHidden")}
 function revealSlideshowControls(){
@@ -398,7 +390,7 @@ el("stage").onclick=function(event){
  var target=event&&event.target;
  if(target===el("stage")||target===el("info")||target===el("empty")||target===el("reactHint")||target===el("todayWidget")||el("todayWidget").contains(target))revealSlideshowControls()
 };
-el("testChime").onclick=function(){touch();testChime()};
+
 el("homeGallery").onclick=showGallery;
 el("homeSlideshow").onclick=showSlideshow;
 el("openHome").onclick=showHome;
