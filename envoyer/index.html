@@ -5,6 +5,18 @@
 <section id="accept" class="card hidden"><h2>Activer mon invitation</h2><p class="muted">Choisissez un mot de passe pour votre compte familial (8 caractères minimum).</p><form id="acceptForm"><label>Nouveau mot de passe</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" required><button class="btn" style="margin-top:16px" type="submit">Activer mon compte</button></form><p id="acceptNotice" class="notice hidden" role="status"></p></section>
 <section id="app" class="hidden"><div class="row" style="justify-content:space-between;padding:0 7px"><p id="hello" class="muted"></p><button id="logout" class="btn secondary" type="button">Se déconnecter</button></div>
 <div class="card"><h2>Envoyer un souvenir ✨</h2><p class="muted">Une photo ou une petite vidéo iPhone (MOV) ou MP4, 50 Mo maximum. Pour un ancien iPad, les vidéos MOV récentes peuvent nécessiter une conversion.</p><form id="uploadForm"><label for="media">Choisir une photo ou vidéo</label><input id="media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4" required><div id="preview"></div><label for="firstName">Votre prénom</label><input id="firstName" maxlength="80" required><label for="message">Un mot pour Mamie (facultatif)</label><textarea id="message" maxlength="1000" placeholder="Coucou Mamie ! On pense fort à toi ❤️"></textarea><button class="btn" id="send" type="submit">Envoyer à Mamie ❤️</button></form><p class="notice hidden" id="uploadNotice" role="status"></p></div>
+<div class="card hidden" id="adminInvite">
+<h2>💌 Inviter un membre de la famille</h2>
+<p class="muted">Réservé à Julie : une invitation et l’accès à l’album en une seule étape. Le nouveau membre recevra un e-mail pour choisir son mot de passe. S’il possède déjà un compte, son accès à l’album sera activé sans nouvelle invitation.</p>
+<form id="inviteMemberForm">
+<label for="inviteFirstName">Prénom</label>
+<input id="inviteFirstName" type="text" maxlength="80" autocomplete="off" placeholder="Ex. Louise" required>
+<label for="inviteEmail">Adresse e-mail</label>
+<input id="inviteEmail" type="email" autocomplete="off" placeholder="prenom@exemple.fr" required>
+<button class="btn" type="submit" id="inviteMemberButton" style="margin-top:16px">Inviter et autoriser ❤️</button>
+</form>
+<p class="notice hidden" id="inviteMemberNotice" role="status" aria-live="polite"></p>
+</div>
 <div class="card hidden" id="adminImport"><h2>📚 Précharger les photos et vidéos de la famille</h2>
 <p class="muted">Réservé à Julie. Ajoute plusieurs photos ou vidéos d'un coup et choisis le prénom affiché dans l'album privé de Mamie. Les vidéos sont visibles dans la galerie, pas dans le diaporama.</p>
 <form id="bulkImportForm">
@@ -47,7 +59,7 @@ async function refresh(){var a=await db.auth.getSession(),session=a.data.session
 if(inviteMode){show("login",false);show("app",false);show("accept",true);return}
 var r=await db.from("membres_famille").select("prenom").eq("user_id",session.user.id).maybeSingle();
 if(r.error||!r.data){await db.auth.signOut();show("app",false);show("login",true);notice("loginNotice","Votre compte existe, mais il doit encore être autorisé par l'administratrice de l'album.","error");return}
-member=r.data;show("login",false);show("accept",false);show("app",true);show("adminImport",session.user.id==="ab8bca26-1d24-4882-a628-e4a6a53dde8a");show("adminEdit",session.user.id===ADMIN_IMPORT_ID);if(session.user.id===ADMIN_IMPORT_ID)loadAdminMedia();$("firstName").value=member.prenom;$("hello").textContent="Bonjour "+member.prenom+" !";loadGallery()}
+member=r.data;show("login",false);show("accept",false);show("app",true);show("adminImport",session.user.id==="ab8bca26-1d24-4882-a628-e4a6a53dde8a");show("adminInvite",session.user.id===ADMIN_IMPORT_ID);show("adminEdit",session.user.id===ADMIN_IMPORT_ID);if(session.user.id===ADMIN_IMPORT_ID)loadAdminMedia();$("firstName").value=member.prenom;$("hello").textContent="Bonjour "+member.prenom+" !";loadGallery()}
 $("loginForm").onsubmit=async function(e){e.preventDefault();var b=this.querySelector("button");b.disabled=true;var r=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});b.disabled=false;if(r.error)notice("loginNotice","Connexion impossible : vérifiez votre e-mail, votre mot de passe et l'activation de votre compte.","error");else refresh()};
 $("acceptForm").onsubmit=async function(e){e.preventDefault();var r=await db.auth.updateUser({password:$("newPassword").value});if(r.error)notice("acceptNotice",r.error.message,"error");else{inviteMode=false;history.replaceState(null,"",location.pathname);refresh()}};
 $("logout").onclick=async function(){await db.auth.signOut();refresh()};
@@ -73,6 +85,40 @@ async function optimizePhoto(file){
 
 
 var ADMIN_IMPORT_ID="ab8bca26-1d24-4882-a628-e4a6a53dde8a";
+
+$("inviteMemberForm").onsubmit=async function(e){
+ e.preventDefault();
+ var session=(await db.auth.getSession()).data.session;
+ if(!session||session.user.id!==ADMIN_IMPORT_ID){
+  notice("inviteMemberNotice","Connexion administratrice nécessaire.","error");return;
+ }
+ var prenom=$("inviteFirstName").value.trim();
+ var email=$("inviteEmail").value.trim().toLowerCase();
+ if(prenom.length<2||!$("inviteEmail").validity.valid){
+  notice("inviteMemberNotice","Vérifie le prénom et l'adresse e-mail.","error");return;
+ }
+ var button=$("inviteMemberButton");
+ button.disabled=true;notice("inviteMemberNotice","Création de l'invitation et des accès…");
+ try{
+  var response=await fetch(url+"/functions/v1/cadre-mamie-inviter-membre",{
+   method:"POST",
+   headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token,"apikey":key},
+   body:JSON.stringify({prenom:prenom,email:email})
+  });
+  var data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Invitation impossible.");
+  var message=data.status==="invitation_sent"?
+   "Invitation envoyée ! "+prenom+" pourra activer son compte, puis accéder directement aux souvenirs.":
+   data.status==="already_member"?
+   prenom+" a déjà accès à l'album. Aucune invitation supplémentaire n'est nécessaire.":
+   "Le compte de "+prenom+" a maintenant accès à l'album. Ses identifiants restent inchangés.";
+  notice("inviteMemberNotice",message,"success");
+  $("inviteMemberForm").reset();
+ }catch(err){
+  notice("inviteMemberNotice",err&&err.message?err.message:"Erreur de connexion. Réessaie.","error");
+ }finally{button.disabled=false}
+};
+
 var importNames=["Alain","Cécile","Coppo","Danielle","Isabelle","Jessy","Julie","Louise","Pauline","Tiffany","Valentin"];
 async function loadAdminMedia(){
  var session=(await db.auth.getSession()).data.session;
