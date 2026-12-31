@@ -11,7 +11,7 @@
 <label for="bulkName">Photos au nom de</label>
 <select id="bulkName" required style="width:100%;font:inherit;border:1px solid #d8ccc4;border-radius:11px;padding:13px;background:#fff">
 <option value="">Choisir un membre de la famille</option>
-<option>Alain</option><option>Coppo</option><option>Danielle</option><option>Isabelle</option><option>Jessy</option><option>Julie</option><option>Louise</option><option>Pauline</option><option>Tiffany</option><option>Valentin</option>
+<option>Alain</option><option>Cécile</option><option>Coppo</option><option>Danielle</option><option>Isabelle</option><option>Jessy</option><option>Julie</option><option>Louise</option><option>Pauline</option><option>Tiffany</option><option>Valentin</option>
 </select>
 <label for="bulkMedia">Choisir plusieurs photos (30 maximum)</label>
 <input id="bulkMedia" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple required>
@@ -66,7 +66,7 @@ async function optimizePhoto(file){
 
 
 var ADMIN_IMPORT_ID="ab8bca26-1d24-4882-a628-e4a6a53dde8a";
-var importNames=["Alain","Coppo","Danielle","Isabelle","Jessy","Julie","Louise","Pauline","Tiffany","Valentin"];
+var importNames=["Alain","Cécile","Coppo","Danielle","Isabelle","Jessy","Julie","Louise","Pauline","Tiffany","Valentin"];
 $("bulkMedia").onchange=function(){
  var n=this.files?this.files.length:0;
  $("bulkCount").textContent=n?n+" photo"+(n>1?"s":"")+" sélectionnée"+(n>1?"s":"")+".":"Aucune photo sélectionnée.";
