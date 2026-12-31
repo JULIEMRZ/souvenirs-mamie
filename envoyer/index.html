@@ -5,20 +5,21 @@
 <section id="accept" class="card hidden"><h2>Activer mon invitation</h2><p class="muted">Choisissez un mot de passe pour votre compte familial (8 caractères minimum).</p><form id="acceptForm"><label>Nouveau mot de passe</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" required><button class="btn" style="margin-top:16px" type="submit">Activer mon compte</button></form><p id="acceptNotice" class="notice hidden" role="status"></p></section>
 <section id="app" class="hidden"><div class="row" style="justify-content:space-between;padding:0 7px"><p id="hello" class="muted"></p><button id="logout" class="btn secondary" type="button">Se déconnecter</button></div>
 <div class="card"><h2>Envoyer un souvenir ✨</h2><p class="muted">Une photo ou une petite vidéo iPhone (MOV) ou MP4, 50 Mo maximum. Pour un ancien iPad, les vidéos MOV récentes peuvent nécessiter une conversion.</p><form id="uploadForm"><label for="media">Choisir une photo ou vidéo</label><input id="media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4" required><div id="preview"></div><label for="firstName">Votre prénom</label><input id="firstName" maxlength="80" required><label for="message">Un mot pour Mamie (facultatif)</label><textarea id="message" maxlength="1000" placeholder="Coucou Mamie ! On pense fort à toi ❤️"></textarea><button class="btn" id="send" type="submit">Envoyer à Mamie ❤️</button></form><p class="notice hidden" id="uploadNotice" role="status"></p></div>
-<div class="card hidden" id="adminImport"><h2>📚 Précharger les photos de la famille</h2>
-<p class="muted">Réservé à Julie. Ajoute plusieurs photos d'un coup et choisis le prénom qui sera affiché sur le cadre de Mamie. Les photos seront publiées dans l'album privé.</p>
+<div class="card hidden" id="adminImport"><h2>📚 Précharger les photos et vidéos de la famille</h2>
+<p class="muted">Réservé à Julie. Ajoute plusieurs photos ou vidéos d'un coup et choisis le prénom affiché dans l'album privé de Mamie. Les vidéos sont visibles dans la galerie, pas dans le diaporama.</p>
 <form id="bulkImportForm">
-<label for="bulkName">Photos au nom de</label>
+<label for="bulkName">Souvenirs au nom de</label>
 <select id="bulkName" required style="width:100%;font:inherit;border:1px solid #d8ccc4;border-radius:11px;padding:13px;background:#fff">
 <option value="">Choisir un membre de la famille</option>
 <option>Alain</option><option>Cécile</option><option>Coppo</option><option>Danielle</option><option>Isabelle</option><option>Jessy</option><option>Julie</option><option>Louise</option><option>Pauline</option><option>Tiffany</option><option>Valentin</option>
 </select>
-<label for="bulkMedia">Choisir plusieurs photos (30 maximum)</label>
-<input id="bulkMedia" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple required>
-<p class="muted" id="bulkCount" aria-live="polite">Aucune photo sélectionnée.</p>
+<label for="bulkMedia">Choisir des photos ou vidéos (30 fichiers maximum)</label>
+<input id="bulkMedia" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.jpg,.jpeg,.png,.webp,.mp4,.mov" multiple required>
+<p class="muted">Photos : 20 Mo maximum. Vidéos MP4 ou MOV : 50 Mo maximum. Les vidéos MOV récentes en HEVC/H.265 peuvent ne pas être lisibles sur l’ancien iPad.</p>
+<p class="muted" id="bulkCount" aria-live="polite">Aucun fichier sélectionné.</p>
 <label for="bulkMessage">Légende commune (facultative)</label>
 <textarea id="bulkMessage" maxlength="1000" placeholder="Un petit souvenir pour Mamie ❤️"></textarea>
-<button id="bulkSend" class="btn" type="submit">Ajouter les photos à l'album ❤️</button>
+<button id="bulkSend" class="btn" type="submit">Ajouter les souvenirs à l'album ❤️</button>
 </form>
 <p class="notice hidden" id="bulkNotice" role="status" aria-live="polite"></p>
 </div>
@@ -69,7 +70,7 @@ var ADMIN_IMPORT_ID="ab8bca26-1d24-4882-a628-e4a6a53dde8a";
 var importNames=["Alain","Cécile","Coppo","Danielle","Isabelle","Jessy","Julie","Louise","Pauline","Tiffany","Valentin"];
 $("bulkMedia").onchange=function(){
  var n=this.files?this.files.length:0;
- $("bulkCount").textContent=n?n+" photo"+(n>1?"s":"")+" sélectionnée"+(n>1?"s":"")+".":"Aucune photo sélectionnée.";
+ $("bulkCount").textContent=n?n+" fichier"+(n>1?"s":"")+" sélectionné"+(n>1?"s":"")+".":"Aucun fichier sélectionné.";
 };
 $("bulkImportForm").onsubmit=async function(e){
  e.preventDefault();
@@ -82,33 +83,37 @@ $("bulkImportForm").onsubmit=async function(e){
   notice("bulkNotice","Choisis un membre de la liste.","error");return;
  }
  if(files.length===0||files.length>30){
-  notice("bulkNotice","Sélectionne entre 1 et 30 photos à la fois.","error");return;
+  notice("bulkNotice","Sélectionne entre 1 et 30 photos ou vidéos à la fois.","error");return;
  }
- var allowed=["image/jpeg","image/png","image/webp"];
- if(files.some(function(f){return allowed.indexOf(f.type)===-1||f.size>20*1024*1024})){
-  notice("bulkNotice","Uniquement des JPG, PNG ou WEBP de moins de 20 Mo par photo.","error");return;
+ var allowedImages=["image/jpeg","image/png","image/webp"];
+ var allowedVideos=["video/mp4","video/quicktime"];
+ function isVideo(f){var ext=(f.name.split(".").pop()||"").toLowerCase();return allowedVideos.indexOf(f.type)!==-1&&(ext==="mp4"||ext==="mov");}
+ function isValid(f){return (allowedImages.indexOf(f.type)!==-1&&f.size<=20*1024*1024)||(isVideo(f)&&f.size<=50*1024*1024);}
+ if(files.some(function(f){return !isValid(f)})){
+  notice("bulkNotice","Formats acceptés : photos JPG/PNG/WEBP (20 Mo), vidéos MP4/MOV (50 Mo).","error");return;
  }
  $("bulkSend").disabled=true;
- var sent=0,errors=[],msg=$("bulkMessage").value.trim()||null;
+ var sent=0,sentVideos=0,errors=[],msg=$("bulkMessage").value.trim()||null;
  for(var i=0;i<files.length;i++){
   var file=files[i];
   notice("bulkNotice","Import en cours : "+(i+1)+"/"+files.length+" · "+name+"…");
   try{
-   var photo=await optimizePhoto(file);
-   var path=sess.user.id+"/prechargement/"+randomName()+"."+photo.extension;
-   var uploaded=await db.storage.from("souvenirs-famille").upload(path,photo.blob,{contentType:photo.type,upsert:false});
+   var video=isVideo(file);
+   var prepared=video?{blob:file,type:file.type,extension:file.name.split(".").pop().toLowerCase()}:await optimizePhoto(file);
+   var path=sess.user.id+"/prechargement/"+randomName()+"."+prepared.extension;
+   var uploaded=await db.storage.from("souvenirs-famille").upload(path,prepared.blob,{contentType:prepared.type,upsert:false});
    if(uploaded.error)throw new Error(uploaded.error.message);
    var added=await db.from("souvenirs").insert({
-    type_media:"photo",fichier_path:path,prenom:name,message:msg,auteur_id:sess.user.id
+    type_media:video?"video":"photo",fichier_path:path,prenom:name,message:msg,auteur_id:sess.user.id
    });
    if(added.error)throw new Error(added.error.message);
-   sent++;
+   sent++;if(video)sentVideos++;
   }catch(err){
    errors.push(file.name+" : "+(err&&err.message?err.message:"Erreur d'import"));
   }
  }
  $("bulkSend").disabled=false;
- var report=sent+" photo"+(sent>1?"s":"")+" ajoutée"+(sent>1?"s":"")+" au nom de "+name+".";
+ var report=sent+" souvenir"+(sent>1?"s":"")+" ajouté"+(sent>1?"s":"")+" au nom de "+name+" ("+sentVideos+" vidéo"+(sentVideos>1?"s":"")+").";
  if(errors.length){
   report+=" "+errors.length+" échec(s) : "+errors.slice(0,3).join(" ; ")+".";
  }
