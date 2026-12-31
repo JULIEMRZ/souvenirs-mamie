@@ -23,6 +23,12 @@
 </form>
 <p class="notice hidden" id="bulkNotice" role="status" aria-live="polite"></p>
 </div>
+<div class="card hidden" id="adminEdit">
+<div class="row" style="justify-content:space-between"><h2>✏️ Corriger l’expéditeur d’un souvenir</h2><button class="btn secondary" type="button" id="refreshAdminMedia">↻ Actualiser</button></div>
+<p class="muted">Réservé à Julie. Repère la bonne photo grâce à sa miniature, puis choisis le nouveau prénom. La photo, les réactions et la date restent inchangées.</p>
+<div id="adminMediaList" class="grid" aria-live="polite"></div>
+<p id="adminMediaNotice" class="notice hidden" role="status"></p>
+</div>
 <div class="card"><div class="row" style="justify-content:space-between"><h2>💌 Les réactions de Mamie</h2><button class="btn secondary" type="button" id="refreshReactions">↻ Actualiser</button></div><div id="reactionFeed" aria-live="polite"><p class="muted">Chargement des réactions…</p></div></div>
 <div class="card"><h2>Mes derniers souvenirs envoyés 📸</h2><p class="muted">Retrouve les photos et vidéos que tu as envoyées à Mamie, ainsi que ses réactions.</p><div id="myGallery" class="grid"></div><p id="myEmpty" class="muted">Tu n’as pas encore envoyé de souvenir.</p></div><div class="card"><h2>Les derniers souvenirs de la famille ❤️</h2><p class="muted">Les photos et vidéos partagées par les autres membres de la famille.</p><div id="familyGallery" class="grid"></div><p id="familyEmpty" class="muted">Pas encore de souvenirs des autres membres.</p></div></section>
 <footer class="footer">Un album familial privé, fait avec amour.</footer></main>
@@ -41,7 +47,7 @@ async function refresh(){var a=await db.auth.getSession(),session=a.data.session
 if(inviteMode){show("login",false);show("app",false);show("accept",true);return}
 var r=await db.from("membres_famille").select("prenom").eq("user_id",session.user.id).maybeSingle();
 if(r.error||!r.data){await db.auth.signOut();show("app",false);show("login",true);notice("loginNotice","Votre compte existe, mais il doit encore être autorisé par l'administratrice de l'album.","error");return}
-member=r.data;show("login",false);show("accept",false);show("app",true);show("adminImport",session.user.id==="ab8bca26-1d24-4882-a628-e4a6a53dde8a");$("firstName").value=member.prenom;$("hello").textContent="Bonjour "+member.prenom+" !";loadGallery()}
+member=r.data;show("login",false);show("accept",false);show("app",true);show("adminImport",session.user.id==="ab8bca26-1d24-4882-a628-e4a6a53dde8a");show("adminEdit",session.user.id===ADMIN_IMPORT_ID);if(session.user.id===ADMIN_IMPORT_ID)loadAdminMedia();$("firstName").value=member.prenom;$("hello").textContent="Bonjour "+member.prenom+" !";loadGallery()}
 $("loginForm").onsubmit=async function(e){e.preventDefault();var b=this.querySelector("button");b.disabled=true;var r=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});b.disabled=false;if(r.error)notice("loginNotice","Connexion impossible : vérifiez votre e-mail, votre mot de passe et l'activation de votre compte.","error");else refresh()};
 $("acceptForm").onsubmit=async function(e){e.preventDefault();var r=await db.auth.updateUser({password:$("newPassword").value});if(r.error)notice("acceptNotice",r.error.message,"error");else{inviteMode=false;history.replaceState(null,"",location.pathname);refresh()}};
 $("logout").onclick=async function(){await db.auth.signOut();refresh()};
@@ -68,6 +74,57 @@ async function optimizePhoto(file){
 
 var ADMIN_IMPORT_ID="ab8bca26-1d24-4882-a628-e4a6a53dde8a";
 var importNames=["Alain","Cécile","Coppo","Danielle","Isabelle","Jessy","Julie","Louise","Pauline","Tiffany","Valentin"];
+async function loadAdminMedia(){
+ var session=(await db.auth.getSession()).data.session;
+ if(!session||session.user.id!==ADMIN_IMPORT_ID)return;
+ var area=$("adminMediaList");area.textContent="Chargement des souvenirs…";
+ var res=await db.from("souvenirs").select("id,prenom,type_media,fichier_path,created_at,message").order("created_at",{ascending:false}).limit(100);
+ if(res.error){area.textContent="Impossible de charger les souvenirs : "+res.error.message;return}
+ area.innerHTML="";
+ if(!res.data.length){area.textContent="Aucun souvenir pour le moment.";return}
+ res.data.forEach(async function(item){
+  var card=document.createElement("div");card.className="item";
+  var preview=document.createElement("div");preview.textContent="Chargement…";card.appendChild(preview);
+  var metadata=document.createElement("div");metadata.className="meta";
+  var title=document.createElement("strong");title.textContent=item.prenom+" · "+new Date(item.created_at).toLocaleDateString("fr-FR");
+  metadata.appendChild(title);
+  if(item.message){var caption=document.createElement("p");caption.textContent=item.message;metadata.appendChild(caption)}
+  var chooser=document.createElement("select");chooser.setAttribute("aria-label","Prénom à afficher pour ce souvenir");
+  chooser.style.cssText="width:100%;margin:9px 0;padding:9px;border-radius:9px;border:1px solid #d8ccc4;background:white";
+  importNames.forEach(function(name){var option=document.createElement("option");option.value=name;option.textContent=name;chooser.appendChild(option)});
+  chooser.value=item.prenom;
+  var button=document.createElement("button");button.type="button";button.className="btn secondary";button.textContent="Enregistrer le prénom";button.style.cssText="width:100%;font-size:13px;padding:10px";
+  button.onclick=async function(){
+   var next=chooser.value;
+   if(importNames.indexOf(next)<0)return;
+   if(next===item.prenom){notice("adminMediaNotice","Ce souvenir est déjà attribué à "+next+".");return}
+   button.disabled=true;button.textContent="Enregistrement…";
+   var identity=(await db.auth.getSession()).data.session;
+   if(!identity||identity.user.id!==ADMIN_IMPORT_ID){
+    notice("adminMediaNotice","Session administratrice expirée.","error");button.disabled=false;button.textContent="Enregistrer le prénom";return;
+   }
+   var updated=await db.from("souvenirs").update({prenom:next}).eq("id",item.id).eq("prenom",item.prenom).select("id,prenom");
+   button.disabled=false;button.textContent="Enregistrer le prénom";
+   if(updated.error||!updated.data||updated.data.length!==1){
+    notice("adminMediaNotice","Correction impossible. Actualise la liste et réessaie si nécessaire.","error");return;
+   }
+   item.prenom=next;title.textContent=next+" · "+new Date(item.created_at).toLocaleDateString("fr-FR");
+   notice("adminMediaNotice","Prénom corrigé : "+next+". La photo n'a pas été modifiée.","success");
+   loadGallery();
+  };
+  metadata.appendChild(chooser);metadata.appendChild(button);card.appendChild(metadata);area.appendChild(card);
+  var signed=await db.storage.from("souvenirs-famille").createSignedUrl(item.fichier_path,900);
+  if(signed.error){preview.textContent="Aperçu indisponible";return}
+  preview.textContent="";
+  var image=document.createElement(item.type_media==="video"?"video":"img");
+  image.src=signed.data.signedUrl;image.style.cssText="width:100%;height:145px;object-fit:cover;background:#eee";
+  if(item.type_media==="video"){image.controls=true;image.preload="metadata";image.playsInline=true}
+  else image.alt="Souvenir actuellement attribué à "+item.prenom;
+  preview.appendChild(image);
+ });
+}
+$("refreshAdminMedia").onclick=loadAdminMedia;
+
 $("bulkMedia").onchange=function(){
  var n=this.files?this.files.length:0;
  $("bulkCount").textContent=n?n+" fichier"+(n>1?"s":"")+" sélectionné"+(n>1?"s":"")+".":"Aucun fichier sélectionné.";
@@ -120,7 +177,7 @@ $("bulkImportForm").onsubmit=async function(e){
  notice("bulkNotice",report,errors.length?"error":"success");
  if(sent){
   $("bulkMedia").value="";$("bulkCount").textContent="Aucune photo sélectionnée.";
-  loadGallery();
+  loadGallery();loadAdminMedia();
  }
 };
 
