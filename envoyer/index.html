@@ -5,6 +5,23 @@
 <section id="accept" class="card hidden"><h2>Activer mon invitation</h2><p class="muted">Choisissez un mot de passe pour votre compte familial (8 caractères minimum).</p><form id="acceptForm"><label>Nouveau mot de passe</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" required><button class="btn" style="margin-top:16px" type="submit">Activer mon compte</button></form><p id="acceptNotice" class="notice hidden" role="status"></p></section>
 <section id="app" class="hidden"><div class="row" style="justify-content:space-between;padding:0 7px"><p id="hello" class="muted"></p><button id="logout" class="btn secondary" type="button">Se déconnecter</button></div>
 <div class="card"><h2>Envoyer un souvenir ✨</h2><p class="muted">Une photo ou une petite vidéo iPhone (MOV) ou MP4, 50 Mo maximum. Pour un ancien iPad, les vidéos MOV récentes peuvent nécessiter une conversion.</p><form id="uploadForm"><label for="media">Choisir une photo ou vidéo</label><input id="media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov,.mp4" required><div id="preview"></div><label for="firstName">Votre prénom</label><input id="firstName" maxlength="80" required><label for="message">Un mot pour Mamie (facultatif)</label><textarea id="message" maxlength="1000" placeholder="Coucou Mamie ! On pense fort à toi ❤️"></textarea><button class="btn" id="send" type="submit">Envoyer à Mamie ❤️</button></form><p class="notice hidden" id="uploadNotice" role="status"></p></div>
+<div class="card hidden" id="adminImport"><h2>📚 Précharger les photos de la famille</h2>
+<p class="muted">Réservé à Julie. Ajoute plusieurs photos d'un coup et choisis le prénom qui sera affiché sur le cadre de Mamie. Les photos seront publiées dans l'album privé.</p>
+<form id="bulkImportForm">
+<label for="bulkName">Photos au nom de</label>
+<select id="bulkName" required style="width:100%;font:inherit;border:1px solid #d8ccc4;border-radius:11px;padding:13px;background:#fff">
+<option value="">Choisir un membre de la famille</option>
+<option>Alain</option><option>Coppo</option><option>Danielle</option><option>Isabelle</option><option>Jessy</option><option>Julie</option><option>Louise</option><option>Pauline</option><option>Tiffany</option><option>Valentin</option>
+</select>
+<label for="bulkMedia">Choisir plusieurs photos (30 maximum)</label>
+<input id="bulkMedia" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple required>
+<p class="muted" id="bulkCount" aria-live="polite">Aucune photo sélectionnée.</p>
+<label for="bulkMessage">Légende commune (facultative)</label>
+<textarea id="bulkMessage" maxlength="1000" placeholder="Un petit souvenir pour Mamie ❤️"></textarea>
+<button id="bulkSend" class="btn" type="submit">Ajouter les photos à l'album ❤️</button>
+</form>
+<p class="notice hidden" id="bulkNotice" role="status" aria-live="polite"></p>
+</div>
 <div class="card"><div class="row" style="justify-content:space-between"><h2>💌 Les réactions de Mamie</h2><button class="btn secondary" type="button" id="refreshReactions">↻ Actualiser</button></div><div id="reactionFeed" aria-live="polite"><p class="muted">Chargement des réactions…</p></div></div>
 <div class="card"><h2>Mes derniers souvenirs envoyés 📸</h2><p class="muted">Retrouve les photos et vidéos que tu as envoyées à Mamie, ainsi que ses réactions.</p><div id="myGallery" class="grid"></div><p id="myEmpty" class="muted">Tu n’as pas encore envoyé de souvenir.</p></div><div class="card"><h2>Les derniers souvenirs de la famille ❤️</h2><p class="muted">Les photos et vidéos partagées par les autres membres de la famille.</p><div id="familyGallery" class="grid"></div><p id="familyEmpty" class="muted">Pas encore de souvenirs des autres membres.</p></div></section>
 <footer class="footer">Un album familial privé, fait avec amour.</footer></main>
@@ -23,7 +40,7 @@ async function refresh(){var a=await db.auth.getSession(),session=a.data.session
 if(inviteMode){show("login",false);show("app",false);show("accept",true);return}
 var r=await db.from("membres_famille").select("prenom").eq("user_id",session.user.id).maybeSingle();
 if(r.error||!r.data){await db.auth.signOut();show("app",false);show("login",true);notice("loginNotice","Votre compte existe, mais il doit encore être autorisé par l'administratrice de l'album.","error");return}
-member=r.data;show("login",false);show("accept",false);show("app",true);$("firstName").value=member.prenom;$("hello").textContent="Bonjour "+member.prenom+" !";loadGallery()}
+member=r.data;show("login",false);show("accept",false);show("app",true);show("adminImport",session.user.id==="ab8bca26-1d24-4882-a628-e4a6a53dde8a");$("firstName").value=member.prenom;$("hello").textContent="Bonjour "+member.prenom+" !";loadGallery()}
 $("loginForm").onsubmit=async function(e){e.preventDefault();var b=this.querySelector("button");b.disabled=true;var r=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});b.disabled=false;if(r.error)notice("loginNotice","Connexion impossible : vérifiez votre e-mail, votre mot de passe et l'activation de votre compte.","error");else refresh()};
 $("acceptForm").onsubmit=async function(e){e.preventDefault();var r=await db.auth.updateUser({password:$("newPassword").value});if(r.error)notice("acceptNotice",r.error.message,"error");else{inviteMode=false;history.replaceState(null,"",location.pathname);refresh()}};
 $("logout").onclick=async function(){await db.auth.signOut();refresh()};
@@ -46,6 +63,61 @@ async function optimizePhoto(file){
  }catch(err){}
  return {blob:file,type:file.type,extension:file.name.split(".").pop().toLowerCase()}
 }
+
+
+var ADMIN_IMPORT_ID="ab8bca26-1d24-4882-a628-e4a6a53dde8a";
+var importNames=["Alain","Coppo","Danielle","Isabelle","Jessy","Julie","Louise","Pauline","Tiffany","Valentin"];
+$("bulkMedia").onchange=function(){
+ var n=this.files?this.files.length:0;
+ $("bulkCount").textContent=n?n+" photo"+(n>1?"s":"")+" sélectionnée"+(n>1?"s":"")+".":"Aucune photo sélectionnée.";
+};
+$("bulkImportForm").onsubmit=async function(e){
+ e.preventDefault();
+ var sess=(await db.auth.getSession()).data.session;
+ if(!sess||sess.user.id!==ADMIN_IMPORT_ID){
+  notice("bulkNotice","Import réservé à l'administratrice.","error");return;
+ }
+ var name=$("bulkName").value,files=Array.prototype.slice.call($("bulkMedia").files||[]);
+ if(importNames.indexOf(name)===-1){
+  notice("bulkNotice","Choisis un membre de la liste.","error");return;
+ }
+ if(files.length===0||files.length>30){
+  notice("bulkNotice","Sélectionne entre 1 et 30 photos à la fois.","error");return;
+ }
+ var allowed=["image/jpeg","image/png","image/webp"];
+ if(files.some(function(f){return allowed.indexOf(f.type)===-1||f.size>20*1024*1024})){
+  notice("bulkNotice","Uniquement des JPG, PNG ou WEBP de moins de 20 Mo par photo.","error");return;
+ }
+ $("bulkSend").disabled=true;
+ var sent=0,errors=[],msg=$("bulkMessage").value.trim()||null;
+ for(var i=0;i<files.length;i++){
+  var file=files[i];
+  notice("bulkNotice","Import en cours : "+(i+1)+"/"+files.length+" · "+name+"…");
+  try{
+   var photo=await optimizePhoto(file);
+   var path=sess.user.id+"/prechargement/"+randomName()+"."+photo.extension;
+   var uploaded=await db.storage.from("souvenirs-famille").upload(path,photo.blob,{contentType:photo.type,upsert:false});
+   if(uploaded.error)throw new Error(uploaded.error.message);
+   var added=await db.from("souvenirs").insert({
+    type_media:"photo",fichier_path:path,prenom:name,message:msg,auteur_id:sess.user.id
+   });
+   if(added.error)throw new Error(added.error.message);
+   sent++;
+  }catch(err){
+   errors.push(file.name+" : "+(err&&err.message?err.message:"Erreur d'import"));
+  }
+ }
+ $("bulkSend").disabled=false;
+ var report=sent+" photo"+(sent>1?"s":"")+" ajoutée"+(sent>1?"s":"")+" au nom de "+name+".";
+ if(errors.length){
+  report+=" "+errors.length+" échec(s) : "+errors.slice(0,3).join(" ; ")+".";
+ }
+ notice("bulkNotice",report,errors.length?"error":"success");
+ if(sent){
+  $("bulkMedia").value="";$("bulkCount").textContent="Aucune photo sélectionnée.";
+  loadGallery();
+ }
+};
 
 $("uploadForm").onsubmit=async function(e){e.preventDefault();var file=$("media").files[0],allowed=["image/jpeg","image/png","image/webp","video/mp4","video/quicktime"];var extName=file?file.name.split(".").pop().toLowerCase():"";var isMov=extName==="mov"||file&&file.type==="video/quicktime";if(!file||allowed.indexOf(file.type)<0&&!isMov){notice("uploadNotice","Format non pris en charge. Utilisez une photo, une vidéo MP4 ou une vidéo MOV de l'iPhone.","error");return}if(file.size>50*1024*1024){notice("uploadNotice","Le fichier dépasse 50 Mo.","error");return}
 var sess=(await db.auth.getSession()).data.session;if(!sess){notice("uploadNotice","Session expirée. Reconnectez-vous.","error");return}
